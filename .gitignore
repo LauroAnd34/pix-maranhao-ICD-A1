@@ -35,3 +35,8 @@ data/gold/*
 analises/*.html
 analises/*_files/
 *.quarto_ipynb
+
+# Resultados da análise e relatório renderizado (recriados pelos scripts)
+data/analise/*
+analises/relatorio.pdf
+analises/*.typ

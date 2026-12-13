@@ -1,0 +1,172 @@
+---
+title: "Atividade prática da Etapa 3: da gold ao cliente"
+subtitle: "Introdução à Ciência de Dados · IFMA · Prof. Dr. Josenildo Silva"
+author: "Lauro Andrade Silva (20231SI0024), Paulo André (20231SI0021), Raquel Coelho (20231SI0018)"
+lang: pt
+format:
+  typst:
+    papersize: a4
+    margin:
+      x: 2.5cm
+      y: 2.5cm
+    fontsize: 11pt
+    toc: false
+execute:
+  echo: false
+  warning: false
+---
+
+<!--
+  Integrante 1 (Análise): capa (acima), seção "Achados" e "Anexo".
+  Integrante 2 (Catálogo): contextualização dos KPIs e da comparação 2025 vs 2024,
+                           trocando os números digitados pelas chamadas de src/catalogo.py.
+  Integrante 3 (Painel e Síntese): Começo, Fim e "Para o professor".
+  Os números desta parte vêm de data/analise/resultados.json, gerado por src/analise.py.
+  Rodar antes: uv run python src/analise.py
+-->
+
+```{python}
+#| label: setup
+import json
+from pathlib import Path
+import matplotlib.pyplot as plt
+
+RAIZ = Path.cwd() if (Path.cwd() / "data").exists() else Path.cwd().parent
+R = json.loads((RAIZ / "data" / "analise" / "resultados.json").read_text(encoding="utf-8"))
+LIM = R["limiares"]
+H = R["hipoteses"]["com extremos"]["2025"]      # parte guardada, com todas as linhas
+H_SEM = R["hipoteses"]["sem extremos"]["2025"]  # mesma conferência sem as 13 linhas extremas
+H24 = R["hipoteses"]["com extremos"]["2024"]    # exploração, só para comparar
+K = R["ranking"]
+
+def n(x, casas=3):
+    """Número com vírgula decimal."""
+    return f"{x:.{casas}f}".replace(".", ",")
+
+def ic(par, casas=3):
+    return f"{n(par[0], casas)} a {n(par[1], casas)}"
+
+COR = "#C0392B"   # o destaque: uma cor só
+CINZA = "#9AA0A6"
+
+def estilo(ax):
+    for lado in ("top", "right"):
+        ax.spines[lado].set_visible(False)
+    ax.tick_params(length=0)
+```
+
+# Achados
+
+O saldo relativo de um município é o que ele recebeu menos o que pagou no Pix, dividido pelo que movimentou: `(recebido − pago) / (recebido + pago)`. Zero é pagar e receber o mesmo valor; negativo é pagar mais do que receber. Na exploração com 2024 a equipe formulou três previsões. Aqui cada uma é conferida em 2025, o ano que ficou guardado, com os grupos e os limites definidos só com 2024 e escritos no código antes do cálculo. Para cada comparação, o limite é a menor diferença que mudaria a decisão, e o veredito sai do intervalo de 95%: confirmada se ele fica inteiro do lado previsto, não confirmada se fica inteiro do outro lado, e os dados não decidem se cruza o limite.
+
+## Quanto maior o município, menor o déficit no Pix, mas nem os maiores chegam a empatar
+
+**Previsão P1 (`{python} H["P1"]["veredito"]`).** Os municípios de maior volume têm saldo mais alto, e mesmo o grupo dos maiores continua negativo. Os grupos são quartis do volume financeiro de 2024; Q4 é o quarto de maior volume.
+
+```{python}
+#| label: fig-p1
+#| fig-cap: "Saldo relativo mediano por quartil de volume, 2025. Q4 = quarto dos maiores municípios."
+#| fig-height: 2.6
+p = H["P1"]["mediana_por_quartil"]
+fig, ax = plt.subplots(figsize=(5.2, 2.6))
+ax.bar(list(p), list(p.values()), color=[CINZA, CINZA, CINZA, COR], width=0.6)
+for i, v in enumerate(p.values()):
+    ax.text(i, v - 0.003, n(v), ha="center", va="top", fontsize=9)
+ax.axhline(0, color="black", linewidth=0.8)
+ax.set_ylim(min(p.values()) - 0.012, 0.004)
+ax.set_ylabel("saldo relativo (mediana)")
+estilo(ax)
+plt.tight_layout(); plt.show()
+```
+
+Em 2025 a mediana vai de `{python} n(p["Q1"])` no quartil de menor volume a `{python} n(p["Q4"])` no de maior. A diferença Q4 menos Q1 é de `{python} n(H["P1"]["dif_Q4_menos_Q1"])`, com intervalo de 95% de `{python} ic(H["P1"]["dif_ic"])`. O limite era `{python} n(LIM["diferenca_entre_grupos"])` (1 ponto percentual do volume): o intervalo inteiro está acima dele, então a diferença é grande o bastante para importar. O mesmo vale para o outro lado da previsão: a mediana de Q4 tem intervalo de `{python} ic(H["P1"]["Q4_mediana_ic"])`, todo abaixo de zero. O porte reduz o déficit, mas não o reverte. Isso repete 2024 (`{python} n(H24["P1"]["dif_Q4_menos_Q1"])`), e o resultado não depende das 13 linhas extremas (`{python} n(H_SEM["P1"]["dif_Q4_menos_Q1"])` sem elas).
+
+## O saldo não muda de um mês para o outro, e nenhum mês pede ajuste sazonal
+
+**Previsão P2 (`{python} H["P2"]["veredito"]`).** O saldo relativo mediano fica estável ao longo dos meses.
+
+```{python}
+#| label: fig-p2
+#| fig-cap: "Saldo relativo mediano por mês, 2025. A faixa cinza tem a largura do limite de 0,015."
+#| fig-height: 2.6
+meses = H["P2"]["mediana_por_mes"]
+centro = sum(meses) / len(meses)
+fig, ax = plt.subplots(figsize=(5.2, 2.6))
+ax.axhspan(centro - LIM["amplitude_mensal"] / 2, centro + LIM["amplitude_mensal"] / 2, color="#E8EAED")
+ax.plot(range(1, 13), meses, color=COR, marker="o", markersize=4)
+ax.set_xticks(range(1, 13))
+ax.set_xlabel("mês de 2025")
+ax.set_ylabel("saldo relativo (mediana)")
+ax.set_ylim(centro - 0.02, centro + 0.02)
+estilo(ax)
+plt.tight_layout(); plt.show()
+```
+
+A diferença entre o melhor e o pior mês é de `{python} n(H["P2"]["amplitude"], 4)`, com intervalo de `{python} ic(H["P2"]["ic"], 4)`. O limite era `{python} n(LIM["amplitude_mensal"])`, quase o dobro da amplitude de 2024: acima disso o saldo variaria o bastante entre meses para exigir ajuste sazonal. O intervalo inteiro fica abaixo, e a faixa cinza do gráfico mostra isso: todos os meses cabem nela. Dentro de cada quartil de volume o intervalo de 2025 é largo demais para decidir (ver o anexo), mas isso não muda a conclusão do estado.
+
+## Mais receita de empresas coloca o saldo acima, mas não dá para dizer que passa de 15% dos meses positivos
+
+**Previsão P3 (`{python} H["P3"]["veredito"]`).** Os municípios que mais recebem de pessoas jurídicas têm saldo mais alto, e pelo menos 15% dos seus meses fecham positivos. Os grupos são quartis do valor recebido por PJ em 2024; PJ_Q4 é o quarto que mais recebeu.
+
+```{python}
+#| label: fig-p3
+#| fig-cap: "Meses com saldo positivo (%), 2025, nos municípios que menos (PJ_Q1) e mais (PJ_Q4) recebem de PJ. A barra preta é o intervalo de 95% de PJ_Q4."
+#| fig-height: 2.6
+q1 = H["P3"]["pct_positivo_PJ_Q1"]; q4 = H["P3"]["pct_positivo_PJ_Q4"]; i4 = H["P3"]["pct_positivo_Q4_ic"]
+fig, ax = plt.subplots(figsize=(5.2, 2.6))
+ax.bar(["PJ_Q1", "PJ_Q4"], [q1, q4], color=[CINZA, COR], width=0.5)
+ax.errorbar([1], [q4], yerr=[[q4 - i4[0]], [i4[1] - q4]], color="black", capsize=5)
+ax.axhline(LIM["pct_positivo"], color="black", linestyle="--", linewidth=1)
+ax.text(-0.45, LIM["pct_positivo"] + 0.8, "limite 15%", va="bottom", fontsize=9)
+ax.set_ylabel("meses com saldo positivo (%)")
+ax.set_xlim(-0.5, 1.9)
+estilo(ax)
+plt.tight_layout(); plt.show()
+```
+
+A primeira parte da previsão se confirma: PJ_Q4 fica `{python} n(H["P3"]["dif_Q4_menos_Q1"])` acima de PJ_Q1 (intervalo de `{python} ic(H["P3"]["dif_ic"])`, todo acima do limite de `{python} n(LIM["diferenca_entre_grupos"])`). A segunda não se decide: `{python} n(H["P3"]["pct_positivo_PJ_Q4"], 1)`% dos meses de PJ_Q4 fecharam positivos, mas o intervalo vai de `{python} ic(H["P3"]["pct_positivo_Q4_ic"], 1)`% e o limite de 15% está dentro dele. Com 54 municípios por grupo, o dado de 2025 não separa 15% de 20%. O que a equipe pode afirmar é a direção, não o tamanho do efeito, e por isso não vale ainda construir um modelo da fatia de PJ.
+
+## Os extremos de Arame e Benedito Leite mexem no ranking, mas não nos achados
+
+As três conclusões acima são iguais com e sem as `{python} K["linhas_extremas"]` linhas sinalizadas no diagnóstico como extremas (mais de 5 vezes a mediana do próprio município). Já o ranking de municípios com maior variação do saldo entre 2024 e 2025 muda: `{python} len(K["sinal_invertido"])` municípios invertem o sinal da variação e `{python} len(K["entram_no_top10"])` entra no top 10 (detalhes no anexo). Por isso o ranking aparece com e sem as linhas, e só os achados acima, que resistem a elas, sustentam a ideia principal.
+
+# Anexo
+
+## A. Regras que o próprio teste de 2024 descartou
+
+A primeira versão do `analise.py` exigia duas coisas a mais do que a previsão do quadro de hipóteses. Ao rodá-la, as duas se mostraram rígidas demais, e elas foram tiradas do veredito. A exigência de ordem estritamente crescente entre os quatro quartis (P1) só se confirmava em `{python} n(100 * H24["P1"]["prop_ordem_crescente"], 0)`% das reamostragens de 2024, o ano em que o padrão foi observado: Q2 e Q3 ficam a 0,004 um do outro, e um teste que não confirma nem o ano de onde a hipótese saiu não testa nada. A exigência de amplitude abaixo de 0,015 dentro de cada quartil de volume (P2) também ficava indecisa em todos os quartis já em 2024, com cerca de 54 municípios por quartil. O motivo da troca é esse teste de 2024, mas ela foi feita depois de ver a rodada inteira, que incluía 2025, e por isso P1 e P2 devem ser lidas com essa ressalva. Os dois resultados continuam gravados em `data/analise/resultados.json`.
+
+```{python}
+#| label: tbl-quartis
+#| tbl-cap: "Amplitude mensal da mediana por quartil de volume em 2025 (intervalo de 95%)."
+from IPython.display import Markdown
+linhas = ["| Quartil | Amplitude | Intervalo de 95% | Mês de pico |", "|:--|--:|--:|--:|"]
+for q, v in H["P2"]["por_quartil"].items():
+    linhas.append(f"| {q} | {n(v['amplitude'], 4)} | {ic(v['ic'], 4)} | {v['mes_do_pico']} |")
+Markdown("\n".join(linhas))
+```
+
+Os meses de pico não coincidem entre os quartis, que é o que a previsão queria afastar (um pico sincronizado escondido pela mistura de portes).
+
+## B. Ranking das variações 2024 → 2025, com e sem as linhas extremas
+
+A variação é o saldo relativo anual de 2025 menos o de 2024. A tabela traz os dez maiores em módulo, com todas as linhas e sem as `{python} K["linhas_extremas"]` extremas.
+
+```{python}
+#| label: tbl-ranking
+#| tbl-cap: "Dez maiores variações do saldo relativo entre 2024 e 2025."
+linhas = ["| # | Com todas as linhas | Variação | Sem as extremas | Variação |", "|--:|:--|--:|:--|--:|"]
+for i, (a, b) in enumerate(zip(K["top10_com"], K["top10_sem"]), 1):
+    linhas.append(f"| {i} | {a[0].title()} | {n(a[1], 4)} | {b[0].title()} | {n(b[1], 4)} |")
+Markdown("\n".join(linhas))
+```
+
+```{python}
+#| label: arame-benedito
+ab = K["arame_benedito"]
+a, b = ab["ARAME"], ab["BENEDITO LEITE"]
+```
+
+**Arame** passa de `{python} n(a["var_com"], 4)` para `{python} n(a["var_sem"], 4)` ao tirar as linhas de junho e julho de 2025, em que as pessoas jurídicas pagaram milhões de transações pequenas: a variação muda de sinal, mas continua perto de zero. **Benedito Leite** passa de `{python} n(b["var_com"], 4)` (posição `{python} b["pos_com"]`) para `{python} n(b["var_sem"], 4)` (posição `{python} b["pos_sem"]`): sem as linhas extremas a variação deixa de ser pequena e negativa e vira uma das maiores do estado. O dado não permite dizer a causa dessas linhas. Como o município é o do cadastro e não o local da transação, a hipótese é de uma empresa cadastrada no município que fez muitos pagamentos pequenos, mas isso não pode ser confirmado com o que o Bacen publica.
+
+Municípios com variação de `{python} n(LIM["variacao_anual"], 2)` ou mais em módulo (o limite para contar como mudança relevante): `{python} K["municipios_acima_do_limiar"]` de 217. A mediana da variação no estado é de `{python} n(K["mediana_variacao_estado"], 4)`.
