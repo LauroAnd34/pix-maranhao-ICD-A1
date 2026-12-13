@@ -24,6 +24,19 @@ O que ele faz, na ordem de Kimball e Ross (2013, cap. 20):
 Qualquer conferência que não bate para o script com a mensagem, e nada é
 gravado: as tabelas vivem na memória até o passo 6.
 
+Decisões do desenho que o código não mostra:
+
+- Grão. O grão é município-mês. Estado e região são atributos de dim_municipio
+  (cada município tem um só estado e uma só região), isto é, hierarquia da
+  dimensão e não outro grão. Nenhuma coluna da fonte mede uma unidade diferente
+  do município-mês. Um grão maior existe, a fato_pix_anual_municipio (município-ano),
+  e um menor seria a transação individual, que o Bacen não publica.
+- vl_total. É pago mais recebido. Dentro de um município a conta está certa e é o
+  denominador do saldo relativo. Somado entre municípios, o mesmo Pix entre dois
+  municípios do Maranhão entra duas vezes: como pago em um e como recebido no
+  outro. Por isso o total do estado em vl_total é maior que o valor movimentado
+  de fato, e só vl_pagador_* ou só vl_recebedor_* dá o fluxo sem dupla contagem.
+
 A troca de chave é por LEFT JOIN, nunca por JOIN. Com JOIN, a linha cuja chave
 não está na dimensão some da fato sem erro nenhum; com LEFT JOIN, ela fica, com
 a chave nula, e a conferência do passo 3 acusa.
@@ -233,6 +246,11 @@ def agregada(con: duckdb.DuckDBPyConnection) -> None:
         SELECT SUM(meses), ROUND(SUM(vl_total_anual), 2), SUM(qt_total_transacoes)
         FROM fato_pix_anual_municipio
     """).fetchall()[0]
+    print("\nconferência da agregada contra a fato_pix_mensal")
+    print(f"  {'':24} {'fato mensal':>20} {'agregada':>20}")
+    for nome, a, b, casas in zip(("linhas (meses somados)", "vl_total", "qt_total"),
+                                 atomica, agregada_res, (0, 2, 0)):
+        print(f"  {nome:24} {a:>20,.{casas}f} {b:>20,.{casas}f}")
     if atomica != agregada_res:
         parar(f"a agregada não bate com a fato_pix_mensal: {agregada_res} contra {atomica}")
 

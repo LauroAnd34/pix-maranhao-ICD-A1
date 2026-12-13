@@ -36,6 +36,8 @@ uv run quarto render analises/diagnostico.qmd
 uv run python src/transform.py
 uv run quarto render analises/exploracao.qmd
 uv run python src/model.py
+uv run python src/analise.py
+uv run quarto render analises/relatorio.qmd
 ```
 
 ## O que cada etapa produz
@@ -57,6 +59,8 @@ uv run python src/model.py
 - **`analises/exploracao.qmd`** — análise exploratória sobre o recorte de 2024 (guardando 2025 para a Etapa 3). Investiga 3 perguntas analíticas com formulação de hipóteses, varreduras univariada, bivariada e trivariada com controle por quartis de volume e participação de PJ, tabelas cruzadas e formulação da tabela de hipóteses a confirmar.
 
 - **`src/model.py`** — lê a camada `trusted` e constrói o modelo dimensional (Star Schema) em DuckDB na camada `data/gold/`. Cria dimensões com chaves substitutas (`dim_municipio`), dimensão contínua de data (`dim_data`), fato atômica mensal (`fato_pix_mensal`) e fato agregada anual (`fato_pix_anual_municipio`). Valida chaves naturais por LEFT JOIN antes da gravação (Fail-Stop), confere 100% das métricas e grava os arquivos em Parquet.
+- **`src/analise.py`** — confere na parte guardada (2025) as três hipóteses da exploração. Os grupos (quartis de volume e de valor recebido por PJ) são definidos só com 2024. Em cada comparação, a menor diferença que mudaria a decisão está escrita no topo do arquivo, antes do cálculo, e o veredito (confirmada, não confirmada ou os dados não decidem) sai do intervalo de 95% por bootstrap por município, com semente fixa: duas execuções dão os mesmos números. Também refaz as hipóteses e o ranking das variações 2024 → 2025 sem as 13 linhas extremas. Grava `data/analise/resultados.json`, que o relatório lê.
+- **`analises/relatorio.qmd`** — relatório em PDF. Os números dos achados e do anexo vêm de `data/analise/resultados.json`, e não de texto digitado.
 
 ### Tabelas em `data/gold/`
 
