@@ -39,6 +39,27 @@ H_SEM = R["hipoteses"]["sem extremos"]["2025"]  # mesma conferência sem as 13 l
 H24 = R["hipoteses"]["com extremos"]["2024"]    # exploração, só para comparar
 K = R["ranking"]
 
+import sys
+sys.path.append(str(RAIZ / "src"))
+from catalogo import CATALOGO, consulta
+
+KPIS = [k for k, meta in CATALOGO["metricas"].items() if meta.get("kpi")]
+YOY = [f"{k}_yoy" for k in KPIS]
+PANORAMA = consulta(KPIS + YOY, ["ano"]).set_index("ano")
+
+# Trava de coerência (Aula 12): garante que o texto continua refletindo os dados
+assert PANORAMA.loc[2025, "valor_recebido_yoy"] > PANORAMA.loc[2025, "valor_pago_yoy"]
+assert PANORAMA.loc[2025, "saldo_relativo"] < 0
+
+def bi(x):
+    """Formata reais em bilhões com vírgula decimal."""
+    return f"R$ {x / 1e9:.2f} bilhões".replace(".", ",")
+
+def pct(x, casas=2, sinal=False):
+    """Formata percentual ou variação em pontos percentuais."""
+    fmt = f"{x:+.{casas}f}" if sinal else f"{x:.{casas}f}"
+    return fmt.replace(".", ",")
+
 def n(x, casas=3):
     """Número com vírgula decimal."""
     return f"{x:.{casas}f}".replace(".", ",")
@@ -53,6 +74,33 @@ def estilo(ax):
     for lado in ("top", "right"):
         ax.spines[lado].set_visible(False)
     ax.tick_params(length=0)
+```
+
+# Panorama estadual e indicadores-chave (2024 vs. 2025)
+
+## O volume do Pix cresceu mais de 20% no Maranhão, mas o estado segue como pagador líquido
+
+Para acompanhar o fluxo financeiro dos 217 municípios maranhenses sem duplicar transferências intraestaduais, cinco indicadores-chave de desempenho (KPIs) foram consolidados no catálogo central (`src/catalogo.py`) diretamente sobre a camada `gold`: **valor pago**, **valor recebido**, **saldo relativo**, **participação de PJ nos recebimentos** e **total de transações**.
+
+Em 2025, os pagamentos realizados via Pix no estado somaram `{python} bi(PANORAMA.loc[2025, "valor_pago"])`, uma expansão de `{python} pct(PANORAMA.loc[2025, "valor_pago_yoy"], 2, True)`% em relação aos `{python} bi(PANORAMA.loc[2024, "valor_pago"])` registrados em 2024. No mesmo período, os recebimentos avançaram `{python} pct(PANORAMA.loc[2025, "valor_recebido_yoy"], 2, True)`%, passando de `{python} bi(PANORAMA.loc[2024, "valor_recebido"])` para `{python} bi(PANORAMA.loc[2025, "valor_recebido"])`. O volume operacional acompanhou esse ritmo e subiu `{python} pct(PANORAMA.loc[2025, "transacoes_yoy"], 2, True)`%, alcançando `{python} n(PANORAMA.loc[2025, "transacoes"] / 1e9, 2)` bilhões de transações contra `{python} n(PANORAMA.loc[2024, "transacoes"] / 1e9, 2)` bilhões no ano anterior.
+
+Como a entrada de recursos cresceu acima das saídas, o **saldo relativo estadual** — calculado pela razão das somas `(recebido - pago) / total` — teve melhora de `{python} pct(PANORAMA.loc[2025, "saldo_relativo_yoy"], 2, True)` p.p., saindo de `{python} n(PANORAMA.loc[2024, "saldo_relativo"], 3)` em 2024 para `{python} n(PANORAMA.loc[2025, "saldo_relativo"], 3)` em 2025. Apesar da redução no déficit relativo, o Maranhão permaneceu como pagador líquido em ambos os anos. Já a **participação das pessoas jurídicas nos recebimentos** recuou `{python} pct(PANORAMA.loc[2025, "participacao_pj_recebido_yoy"], 2, True)` p.p., de `{python} pct(100 * PANORAMA.loc[2024, "participacao_pj_recebido"], 2)`% para `{python} pct(100 * PANORAMA.loc[2025, "participacao_pj_recebido"], 2)`%, indicando que o avanço das pessoas físicas superou o crescimento empresarial no período.
+
+```{python}
+#| label: tbl-kpis-panorama
+#| tbl-cap: "Indicadores-chave (KPIs) do Pix no Maranhão: comparação anual 2024 vs. 2025."
+from IPython.display import Markdown
+
+linhas_kpi = [
+    "| Indicador (KPI) | 2024 | 2025 | Variação (2025 vs. 2024) |",
+    "|:--|--:|--:|--:|",
+    f"| Valor pago (R$ bi) | {n(PANORAMA.loc[2024, 'valor_pago']/1e9, 2)} | {n(PANORAMA.loc[2025, 'valor_pago']/1e9, 2)} | {pct(PANORAMA.loc[2025, 'valor_pago_yoy'], 2, True)}% |",
+    f"| Valor recebido (R$ bi) | {n(PANORAMA.loc[2024, 'valor_recebido']/1e9, 2)} | {n(PANORAMA.loc[2025, 'valor_recebido']/1e9, 2)} | {pct(PANORAMA.loc[2025, 'valor_recebido_yoy'], 2, True)}% |",
+    f"| Saldo relativo estadual | {n(PANORAMA.loc[2024, 'saldo_relativo'], 3)} | {n(PANORAMA.loc[2025, 'saldo_relativo'], 3)} | {pct(PANORAMA.loc[2025, 'saldo_relativo_yoy'], 2, True)} p.p. |",
+    f"| Participação PJ nos recebimentos | {pct(100*PANORAMA.loc[2024, 'participacao_pj_recebido'], 2)}% | {pct(100*PANORAMA.loc[2025, 'participacao_pj_recebido'], 2)}% | {pct(PANORAMA.loc[2025, 'participacao_pj_recebido_yoy'], 2, True)} p.p. |",
+    f"| Transações totais (bi) | {n(PANORAMA.loc[2024, 'transacoes']/1e9, 2)} | {n(PANORAMA.loc[2025, 'transacoes']/1e9, 2)} | {pct(PANORAMA.loc[2025, 'transacoes_yoy'], 2, True)}% |",
+]
+Markdown("\n".join(linhas_kpi))
 ```
 
 # Achados
